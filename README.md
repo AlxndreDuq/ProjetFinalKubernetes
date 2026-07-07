@@ -40,8 +40,7 @@ kubectl get ingress -n projet-final
 
 
 # reste a faire
-- La base de donnée ne sert à rien
-- mettre sur github
+- La base de donnée ne sert à rien donc la connecter avec les api pour que se soit réél
 - faire un dashboard grafana
 - faire le systeme d'alerting
 - faire les test + inclure les test dans pipeline
