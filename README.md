@@ -45,4 +45,5 @@ kubectl get ingress -n projet-final
 - faire le systeme d'alerting
 - faire les test + inclure les test dans pipeline
 - faire un deploiement avec un container registry 
+- mettre à jour je script de demo ?
 - preparer la soutenance
