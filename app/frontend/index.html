@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Microservices Shop</title>
+    <style>body{font-family:Arial,sans-serif;margin:2rem} .box{margin:1rem 0;padding:1rem;border:1px solid #ddd}</style>
+  </head>
+  <body>
+    <h1>Microservices Shop</h1>
+    <div class="box"><strong>Catalogue</strong><div id="catalog">Chargement...</div></div>
+    <div class="box"><strong>Commandes</strong><div id="orders">Chargement...</div></div>
+    <script>
+      fetch('/api/catalog').then(r => r.json()).then(data => document.getElementById('catalog').innerText = JSON.stringify(data));
+      fetch('/api/orders').then(r => r.json()).then(data => document.getElementById('orders').innerText = JSON.stringify(data));
+    </script>
+  </body>
+</html>

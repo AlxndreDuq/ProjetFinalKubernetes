@@ -1,0 +1,21 @@
+name: ci-cd
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -t catalog-api:latest app/catalog-api
+          docker build -t orders-api:latest app/orders-api
+          docker build -t frontend:latest app/frontend
+      - name: Deploy to Minikube
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
+          kubectl apply -f k8s/
