@@ -2,15 +2,25 @@ param(
     [string]$Namespace = "projet-final"
 )
 
+# Resout minikube.exe meme s'il n'est pas sur le PATH (ex: installe manuellement dans %USERPROFILE%\bin)
+function Resolve-Minikube {
+    $cmd = Get-Command minikube -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $fallback = Join-Path $env:USERPROFILE "bin\minikube.exe"
+    if (Test-Path $fallback) { return $fallback }
+    return "minikube"
+}
+$minikubeExe = Resolve-Minikube
+
 Write-Host "=== Setup local - Microservices Shop sur Minikube ===" -ForegroundColor Cyan
 Write-Host ""
 
 Write-Host "1/6 - Demarrage de Minikube" -ForegroundColor Yellow
-minikube start --driver=docker --cpus=2 --memory=4096 --addons=ingress,metrics-server
+& $minikubeExe start --driver=docker --cpus=2 --memory=4096 --addons=ingress,metrics-server
 Write-Host ""
 
 Write-Host "2/6 - Redirection du CLI docker vers le daemon de Minikube" -ForegroundColor Yellow
-minikube -p minikube docker-env --shell powershell | Invoke-Expression
+& $minikubeExe -p minikube docker-env --shell powershell | Invoke-Expression
 Write-Host ""
 
 Write-Host "3/6 - Build des images (dans le daemon Docker de Minikube)" -ForegroundColor Yellow
