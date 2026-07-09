@@ -5,3 +5,7 @@ metadata:
   namespace: projet-final
 data:
   APP_ENV: "dev"
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_NAME: "shopdb"
+  DB_USER: "shopuser"

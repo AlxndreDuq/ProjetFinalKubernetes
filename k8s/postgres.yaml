@@ -10,6 +10,49 @@ spec:
     requests:
       storage: 1Gi
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-initdb
+  namespace: projet-final
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS products (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      price NUMERIC NOT NULL,
+      stock INTEGER NOT NULL
+    );
+
+    INSERT INTO products (name, price, stock)
+    SELECT * FROM (VALUES
+      ('Laptop Ultra', 1299, 8),
+      ('Mouse Pro', 79, 20),
+      ('Keyboard Air', 149, 15)
+    ) AS seed(name, price, stock)
+    WHERE NOT EXISTS (SELECT 1 FROM products);
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id SERIAL PRIMARY KEY,
+      customer TEXT NOT NULL,
+      total NUMERIC NOT NULL,
+      status TEXT NOT NULL
+    );
+
+    INSERT INTO orders (customer, total, status)
+    SELECT * FROM (VALUES
+      ('Alice', 1378, 'paid'),
+      ('Bob', 79, 'processing')
+    ) AS seed(customer, total, status)
+    WHERE NOT EXISTS (SELECT 1 FROM orders);
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres
+  namespace: projet-final
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -26,6 +69,7 @@ spec:
       labels:
         app: postgres
     spec:
+      serviceAccountName: postgres
       containers:
         - name: postgres
           image: postgres:16-alpine
@@ -33,14 +77,25 @@ spec:
             - containerPort: 5432
           env:
             - name: POSTGRES_DB
-              value: shopdb
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: DB_NAME
             - name: POSTGRES_USER
-              value: shopuser
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: DB_USER
             - name: POSTGRES_PASSWORD
-              value: changeme
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: DB_PASSWORD
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
+            - name: postgres-initdb
+              mountPath: /docker-entrypoint-initdb.d
           readinessProbe:
             exec:
               command: ["sh", "-c", "pg_isready -U shopuser -d shopdb"]
@@ -62,6 +117,9 @@ spec:
         - name: postgres-data
           persistentVolumeClaim:
             claimName: postgres-pvc
+        - name: postgres-initdb
+          configMap:
+            name: postgres-initdb
 ---
 apiVersion: v1
 kind: Service

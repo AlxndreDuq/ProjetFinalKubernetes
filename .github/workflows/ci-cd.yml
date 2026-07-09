@@ -7,15 +7,73 @@ on:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set image prefix (lowercase, required by GHCR)
+        run: echo "IMAGE_PREFIX=ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
       - name: Build images
         run: |
-          docker build -t catalog-api:latest app/catalog-api
-          docker build -t orders-api:latest app/orders-api
-          docker build -t frontend:latest app/frontend
+          for svc in catalog-api orders-api frontend; do
+            docker build -t "$IMAGE_PREFIX/$svc:${{ github.sha }}" -t "$IMAGE_PREFIX/$svc:latest" "app/$svc"
+          done
+
+      - name: Scan catalog-api image with Trivy
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_PREFIX }}/catalog-api:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Scan orders-api image with Trivy
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_PREFIX }}/orders-api:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Scan frontend image with Trivy
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.IMAGE_PREFIX }}/frontend:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Push images
+        run: |
+          for svc in catalog-api orders-api frontend; do
+            docker push "$IMAGE_PREFIX/$svc:${{ github.sha }}"
+            docker push "$IMAGE_PREFIX/$svc:latest"
+          done
+
       - name: Deploy to Minikube
         run: |
           mkdir -p ~/.kube
           echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
+
+          # k8s/secret.yaml n'est pas versionne (cf. .gitignore) : le Secret est cree/mis a jour
+          # ici a partir d'un secret GitHub Actions, jamais ecrit en clair dans le repo.
+          kubectl apply -f k8s/namespace.yaml
+          kubectl create secret generic app-secret \
+            --namespace projet-final \
+            --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          sed -i "s#image: catalog-api:latest#image: ${IMAGE_PREFIX}/catalog-api:${{ github.sha }}#" k8s/catalog-api.yaml
+          sed -i "s#image: orders-api:latest#image: ${IMAGE_PREFIX}/orders-api:${{ github.sha }}#" k8s/orders-api.yaml
+          sed -i "s#image: frontend:latest#image: ${IMAGE_PREFIX}/frontend:${{ github.sha }}#" k8s/frontend.yaml
           kubectl apply -f k8s/

@@ -13,6 +13,96 @@ data:
       url: http://prometheus:9090
       isDefault: true
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+  namespace: monitoring
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: default
+        orgId: 1
+        folder: ''
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-shop
+  namespace: monitoring
+data:
+  shop-overview.json: |
+    {
+      "id": null,
+      "uid": "shop-overview",
+      "title": "Shop - Vue d'ensemble",
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "30s",
+      "time": { "from": "now-30m", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Targets Prometheus up",
+          "gridPos": { "h": 6, "w": 6, "x": 0, "y": 0 },
+          "datasource": "Prometheus",
+          "targets": [
+            { "expr": "sum(up)", "legendFormat": "up", "refId": "A" }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Frontend: replicas prets / voulus",
+          "gridPos": { "h": 6, "w": 6, "x": 6, "y": 0 },
+          "datasource": "Prometheus",
+          "targets": [
+            { "expr": "kube_deployment_status_replicas_available{deployment=\"frontend\", namespace=\"projet-final\"}", "legendFormat": "prets", "refId": "A" },
+            { "expr": "kube_deployment_spec_replicas{deployment=\"frontend\", namespace=\"projet-final\"}", "legendFormat": "voulus", "refId": "B" }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Replicas disponibles par Deployment",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+          "datasource": "Prometheus",
+          "targets": [
+            { "expr": "kube_deployment_status_replicas_available{namespace=\"projet-final\"}", "legendFormat": "{{deployment}}", "refId": "A" }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Redemarrages de pods (cumulatif)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+          "datasource": "Prometheus",
+          "targets": [
+            { "expr": "kube_pod_container_status_restarts_total{namespace=\"projet-final\"}", "legendFormat": "{{pod}}/{{container}}", "refId": "A" }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "HPA frontend: replicas courant vs desire",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
+          "datasource": "Prometheus",
+          "targets": [
+            { "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"projet-final\"}", "legendFormat": "current", "refId": "A" },
+            { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"projet-final\"}", "legendFormat": "desired", "refId": "B" }
+          ]
+        }
+      ]
+    }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -41,6 +131,10 @@ spec:
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboard-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboard-shop
+              mountPath: /var/lib/grafana/dashboards
           resources:
             requests:
               cpu: 100m
@@ -52,6 +146,12 @@ spec:
         - name: datasources
           configMap:
             name: grafana-datasources
+        - name: dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+        - name: dashboard-shop
+          configMap:
+            name: grafana-dashboard-shop
 ---
 apiVersion: v1
 kind: Service

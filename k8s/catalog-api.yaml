@@ -1,3 +1,10 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: catalog-api
+  namespace: projet-final
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +20,7 @@ spec:
       labels:
         app: catalog-api
     spec:
+      serviceAccountName: catalog-api
       containers:
         - name: catalog-api
           image: catalog-api:latest
@@ -22,6 +30,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: app-config
+            - secretRef:
+                name: app-secret
           readinessProbe:
             httpGet:
               path: /healthz

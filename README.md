@@ -19,6 +19,11 @@ Le trafic passe par un Ingress Nginx exposé localement via Minikube.
 
 ```bash
 minikube start --driver=docker --cpus=2 --memory=4096 --addons=ingress,metrics-server
+
+# k8s/secret.yaml n'est pas versionné (voir k8s/secret.example.yaml) : le créer avant le premier déploiement
+cp k8s/secret.example.yaml k8s/secret.yaml
+# éditer k8s/secret.yaml pour y mettre un vrai mot de passe si besoin
+
 kubectl apply -f k8s/
 ```
 

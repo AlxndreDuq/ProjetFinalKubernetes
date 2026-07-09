@@ -8,6 +8,13 @@ kubectl describe pod -n projet-final -l app=frontend
 kubectl logs deployment/frontend -n projet-final --tail=100
 ```
 
+## Alerting / dashboard
+
+```bash
+kubectl port-forward -n monitoring svc/prometheus 9090:9090   # puis http://localhost:9090/alerts
+kubectl port-forward -n monitoring svc/grafana 3000:3000      # puis http://localhost:3000 (admin/admin), dashboard "Shop - Vue d'ensemble"
+```
+
 ## Rollback
 
 ```bash

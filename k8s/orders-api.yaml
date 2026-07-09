@@ -1,3 +1,10 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orders-api
+  namespace: projet-final
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,6 +20,7 @@ spec:
       labels:
         app: orders-api
     spec:
+      serviceAccountName: orders-api
       containers:
         - name: orders-api
           image: orders-api:latest
