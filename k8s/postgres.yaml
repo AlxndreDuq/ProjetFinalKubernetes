@@ -73,6 +73,11 @@ spec:
       containers:
         - name: postgres
           image: postgres:16-alpine
+          # Pas de runAsNonRoot ni de capabilities.drop ici : l'entrypoint officiel postgres
+          # demarre root pour chown (CAP_CHOWN) le volume de donnees avant de basculer
+          # lui-meme vers l'utilisateur postgres. Seul allowPrivilegeEscalation est sur, sans risque.
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 5432
           env:

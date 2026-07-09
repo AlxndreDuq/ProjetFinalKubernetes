@@ -92,12 +92,12 @@ data:
         {
           "id": 5,
           "type": "timeseries",
-          "title": "HPA frontend: replicas courant vs desire",
+          "title": "HPA: replicas courant vs desire",
           "gridPos": { "h": 8, "w": 12, "x": 0, "y": 14 },
           "datasource": "Prometheus",
           "targets": [
-            { "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"projet-final\"}", "legendFormat": "current", "refId": "A" },
-            { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"projet-final\"}", "legendFormat": "desired", "refId": "B" }
+            { "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"projet-final\"}", "legendFormat": "{{horizontalpodautoscaler}} current", "refId": "A" },
+            { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"projet-final\"}", "legendFormat": "{{horizontalpodautoscaler}} desired", "refId": "B" }
           ]
         }
       ]

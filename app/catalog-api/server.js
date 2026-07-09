@@ -2,6 +2,11 @@ const http = require('http');
 const { Pool } = require('pg');
 
 const PORT = process.env.PORT || 3000;
+const SERVICE = 'catalog-api';
+
+function log(level, message, extra = {}) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), level, service: SERVICE, message, ...extra }));
+}
 
 const pool = new Pool({
   host: process.env.DB_HOST,
@@ -13,9 +18,13 @@ const pool = new Pool({
 });
 
 const server = http.createServer(async (req, res) => {
+  res.on('finish', () => {
+    log('info', 'request', { method: req.method, url: req.url, status: res.statusCode });
+  });
+
   if (req.url === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok', service: 'catalog-api' }));
+    res.end(JSON.stringify({ status: 'ok', service: SERVICE }));
     return;
   }
 
@@ -25,7 +34,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(rows));
     } catch (err) {
-      console.error('catalog-api: database query failed:', err.message);
+      log('error', 'database query failed', { error: err.message });
       res.writeHead(503, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'database unavailable' }));
     }
@@ -37,5 +46,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`catalog-api listening on port ${PORT}`);
+  log('info', `${SERVICE} listening on port ${PORT}`, { port: PORT });
 });

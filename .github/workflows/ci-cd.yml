@@ -67,7 +67,7 @@ jobs:
 
           # k8s/secret.yaml n'est pas versionne (cf. .gitignore) : le Secret est cree/mis a jour
           # ici a partir d'un secret GitHub Actions, jamais ecrit en clair dans le repo.
-          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/00-namespaces.yaml
           kubectl create secret generic app-secret \
             --namespace projet-final \
             --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
