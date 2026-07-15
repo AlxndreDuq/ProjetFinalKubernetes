@@ -31,6 +31,18 @@ data:
         tls_config:
           ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
         bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        relabel_configs:
+          # Le certificat du kubelet n'est pas signé par le CA du cluster : on passe
+          # par le proxy de l'API server (déjà autorisé via nodes/proxy) plutôt que
+          # de scraper le kubelet en direct, pour éviter l'échec de vérification TLS.
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics
       - job_name: 'kubernetes-pods'
         kubernetes_sd_configs:
           - role: pod
@@ -176,6 +188,10 @@ rules:
     resources:
       - ingresses
     verbs: ["get", "list", "watch"]
+  # Requis pour scraper /metrics de l'API server (URL non-resource, non couverte
+  # par les règles au-dessus qui portent sur des ressources API classiques).
+  - nonResourceURLs: ["/metrics"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

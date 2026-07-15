@@ -22,6 +22,12 @@ function Step {
     Write-Host "=== $Title ===" -ForegroundColor Cyan
 }
 
+# Petite ligne explicative affichée juste avant un bloc "NAME" de kubectl get
+function Explain {
+    param([string]$Text)
+    Write-Host $Text -ForegroundColor DarkGray
+}
+
 # Résout minikube.exe même s'il n'est pas sur le PATH (ex: installé manuellement dans %USERPROFILE%\bin)
 function Resolve-Minikube {
     $cmd = Get-Command minikube -ErrorAction SilentlyContinue
@@ -40,20 +46,68 @@ Wait-Step "Prêt à démarrer..."
 
 # 1) Vue d'ensemble
 Step "1/10 - État global du cluster (kubectl get all)"
-kubectl get all -n $Namespace
+
+Write-Host "--- Namespace applicatif : $Namespace ---" -ForegroundColor Magenta
+
+Explain "Pods : l'unité d'exécution de base de Kubernetes. Chaque pod fait tourner un ou plusieurs conteneurs (ici les 3 microservices + PostgreSQL)."
+kubectl get pods -n $Namespace
 Write-Host ""
-kubectl get all -n $MonitoringNamespace
+
+Explain "Services : point d'entrée réseau stable (IP/DNS interne) pour joindre les pods, qui changent d'IP à chaque redémarrage."
+kubectl get services -n $Namespace
+Write-Host ""
+
+Explain "Deployments : pilotent le nombre de réplicas et gèrent les mises à jour/rollbacks de chaque microservice (applications sans état)."
+kubectl get deployments -n $Namespace
+Write-Host ""
+
+Explain "ReplicaSets : générés automatiquement par chaque Deployment ; ils garantissent que le nombre de pods demandé tourne réellement."
+kubectl get replicasets -n $Namespace
+Write-Host ""
+
+Explain "StatefulSet : comme un Deployment, mais pour une application avec état (ici PostgreSQL) : identité stable et stockage persistant attaché."
+kubectl get statefulsets -n $Namespace
+Write-Host ""
+
+Explain "HorizontalPodAutoscaler (HPA) : ajuste automatiquement le nombre de réplicas en fonction de la charge CPU/mémoire observée."
+kubectl get hpa -n $Namespace
+Write-Host ""
+
+Write-Host "--- Namespace monitoring : $MonitoringNamespace ---" -ForegroundColor Magenta
+
+Explain "Pods : la stack d'observabilité (Grafana, Prometheus, kube-state-metrics)."
+kubectl get pods -n $MonitoringNamespace
+Write-Host ""
+
+Explain "Services : exposent Grafana, Prometheus et kube-state-metrics à l'intérieur du cluster."
+kubectl get services -n $MonitoringNamespace
+Write-Host ""
+
+Explain "Deployments : gèrent les réplicas de chaque composant de monitoring."
+kubectl get deployments -n $MonitoringNamespace
+Write-Host ""
+
+Explain "ReplicaSets : générés par les Deployments ci-dessus pour garantir le nombre de pods en fonctionnement."
+kubectl get replicasets -n $MonitoringNamespace
+Write-Host ""
+
 Wait-Step
 
 # 2) Sécurité : RBAC, NetworkPolicy, non-root
 Step "2/10 - Sécurité : ServiceAccounts dédiés, NetworkPolicy, non-root"
+
 Write-Host "-- ServiceAccounts (un par service, pas de 'default')" -ForegroundColor Yellow
+Explain "Un ServiceAccount est l'identité qu'un pod utilise pour s'authentifier auprès de l'API Kubernetes. Un ServiceAccount dédié par service (plutôt que le 'default' partagé) permet de limiter précisément, via RBAC, ce que chaque microservice a le droit de faire."
 kubectl get serviceaccount -n $Namespace
 Write-Host ""
+
 Write-Host "-- NetworkPolicy (deny-all + allow explicite par flux)" -ForegroundColor Yellow
+Explain "Une NetworkPolicy filtre le trafic réseau entre pods, comme un pare-feu interne au cluster. Ici tout est bloqué par défaut (deny-all), puis chaque flux légitime (ingress->frontend, frontend->API, API->postgres) est autorisé explicitement : c'est le principe du moindre privilège."
 kubectl get networkpolicy -n $Namespace
 Write-Host ""
+
 Write-Host "-- Conteneurs non-root (exemple catalog-api)" -ForegroundColor Yellow
+Explain "Le securityContext définit les contraintes d'exécution du conteneur : ici, pas d'escalade de privilèges, toutes les capabilities Linux retirées, système de fichiers racine en lecture seule et exécution avec un utilisateur non-root (UID 1000). Cela réduit fortement ce qu'un attaquant pourrait faire en cas de compromission du conteneur."
 kubectl get deployment catalog-api -n $Namespace -o jsonpath='{.spec.template.spec.containers[0].securityContext}'
 Write-Host ""
 Wait-Step
@@ -155,13 +209,48 @@ Wait-Step
 
 # 10) Logs structurés
 Step "10/10 - Logs structurés (JSON)"
-kubectl logs deployment/catalog-api -n $Namespace --tail=10
+Write-Host "Génération de quelques requêtes variées (succès, méthode différente, 404) pour des logs plus parlants..." -ForegroundColor Yellow
+# On cible un pod précis (et non le Service ou "deployment/catalog-api") pour être sûr
+# que le trafic généré et la lecture des logs pointent tous les deux vers le même pod
+# (avec l'autoscaling, il peut y avoir plusieurs replicas en parallèle).
+$logPod = kubectl get pod -n $Namespace -l app=catalog-api -o jsonpath='{.items[0].metadata.name}'
+$logJob = Start-Job -ScriptBlock { kubectl port-forward -n $using:Namespace "pod/$using:logPod" 3010:3000 }
+$jobs += $logJob
+Start-Sleep -Seconds 3
+# Invoke-RestMethod lève une exception sur les statuts 4xx/5xx (même avec -ErrorAction) :
+# on l'avale ici, seule la trace côté serveur nous intéresse.
+foreach ($call in @(
+    @{ Uri = "http://localhost:3010/api/catalog" },
+    @{ Uri = "http://localhost:3010/api/catalog" },
+    @{ Uri = "http://localhost:3010/api/catalog"; Method = "Post" },
+    @{ Uri = "http://localhost:3010/api/catalog/999" },
+    @{ Uri = "http://localhost:3010/produit-inconnu" }
+)) {
+    try { Invoke-RestMethod @call | Out-Null } catch {}
+}
+Start-Sleep -Seconds 1
+Write-Host "-- Logs applicatifs (sondes /healthz de Kubernetes filtrées) --" -ForegroundColor Yellow
+# On matérialise le résultat dans une variable avant de l'afficher : sinon, le rendu du
+# pipeline (Select-Object -Last doit bufferiser tout le flux) peut n'apparaître à l'écran
+# qu'au moment du ReadKey bloquant de Wait-Step, bien après les messages qui suivent.
+$logLines = kubectl logs "pod/$logPod" -n $Namespace --tail=200 | Select-String -Pattern '"url":"/healthz"' -NotMatch | Select-Object -Last 12
+foreach ($line in $logLines) { Write-Host $line.Line }
 Wait-Step "Fin de la démo. Appuyer sur une touche pour nettoyer les port-forwards..."
 
 # Nettoyage des port-forwards en arrière-plan
 Write-Host "Nettoyage des port-forwards..." -ForegroundColor DarkGray
 $jobs | Stop-Job -ErrorAction SilentlyContinue
 $jobs | Remove-Job -ErrorAction SilentlyContinue
+
+# Stop-Job n'arrête pas toujours le processus kubectl.exe sous-jacent (les jobs natifs
+# sous Windows peuvent survivre à leur job PowerShell) : on tue explicitement par PID
+# les kubectl port-forward restants liés à cette démo, pour éviter d'en accumuler d'un
+# lancement à l'autre.
+try {
+    Get-CimInstance Win32_Process -Filter "Name='kubectl.exe'" -ErrorAction Stop |
+        Where-Object { $_.CommandLine -match 'port-forward' -and ($_.CommandLine -match [regex]::Escape($Namespace) -or $_.CommandLine -match [regex]::Escape($MonitoringNamespace)) } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+} catch {}
 
 Write-Host ""
 Write-Host "=== Démo terminée ===" -ForegroundColor Cyan
