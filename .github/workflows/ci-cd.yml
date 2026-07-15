@@ -60,20 +60,17 @@ jobs:
             docker push "$IMAGE_PREFIX/$svc:latest"
           done
 
-      - name: Deploy to Minikube
+      - name: Set image tag in manifests
         run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
-
-          # k8s/secret.yaml n'est pas versionne (cf. .gitignore) : le Secret est cree/mis a jour
-          # ici a partir d'un secret GitHub Actions, jamais ecrit en clair dans le repo.
-          kubectl apply -f k8s/00-namespaces.yaml
-          kubectl create secret generic app-secret \
-            --namespace projet-final \
-            --from-literal=DB_PASSWORD="${{ secrets.DB_PASSWORD }}" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
           sed -i "s#image: catalog-api:latest#image: ${IMAGE_PREFIX}/catalog-api:${{ github.sha }}#" k8s/catalog-api.yaml
           sed -i "s#image: orders-api:latest#image: ${IMAGE_PREFIX}/orders-api:${{ github.sha }}#" k8s/orders-api.yaml
           sed -i "s#image: frontend:latest#image: ${IMAGE_PREFIX}/frontend:${{ github.sha }}#" k8s/frontend.yaml
-          kubectl apply -f k8s/
+
+      - name: Validate Kubernetes manifests
+        # Un runner GitHub-hosted ne peut pas joindre un Minikube local (voir docs/07-cicd.md) :
+        # cette etape valide donc les manifests hors-ligne (schema K8s officiel) plutot que de
+        # tenter un kubectl apply contre un cluster injoignable. Le deploiement reel reste manuel
+        # (voir README.md).
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar -xz kubeconform
+          ./kubeconform -strict -summary -kubernetes-version 1.29.0 k8s/
