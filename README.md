@@ -125,7 +125,7 @@ cp k8s/secret.yaml.example k8s/secret.yaml
 kubectl apply -f k8s/
 ```
 
-`setup-local.ps1` automatise l'ensemble de cette séquence.
+`setup-local.ps1` automatise l'ensemble de cette séquence, y compris l'ajout de l'entrée `microservices.local` dans le fichier hosts Windows (IP minikube). Cette étape nécessite des droits administrateur : lancez PowerShell **en tant qu'administrateur** avant d'exécuter le script (sinon le déploiement continue, mais l'entrée hosts doit être ajoutée manuellement).
 
 **Vérification :**
 
